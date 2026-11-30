@@ -1,0 +1,1 @@
+"""Vashist AI CLI package."""
