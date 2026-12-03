@@ -30,3 +30,6 @@ pdfminer.six
 nltk
 logging
 rich
+pytest
+sentence-transformers
+rank_bm25

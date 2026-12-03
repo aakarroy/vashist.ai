@@ -452,6 +452,56 @@ This phase runs on every invocation once the vector store exists.
 | **CUDA GPU** (optional) | Required for fast image captioning; CPU fallback is available with a confirmation prompt |
 | **Jina API Key** | Required only for URL ingestion; free tier available at [jina.ai](https://jina.ai) |
 
+### Installation Methods
+
+#### Method 1: Editable Install (Recommended)
+
+This installs the `vashist-ai` command globally and keeps the code editable for development.
+
+```bash
+git clone https://github.com/aakarroy/vashist.ai.git
+cd vashist.ai
+
+python -m venv .venv
+.venv\Scripts\activate        # Windows
+# source .venv/bin/activate   # Linux / macOS
+
+pip install -e .
+```
+
+This installs the `vashist-ai` command in your virtual environment. You can then run it from anywhere:
+
+```bash
+vashist-ai
+```
+
+> [!IMPORTANT]
+> **Editable installs only.** The application writes its data (`vector_store/`, `vashist.db`, `theme.json`, `sources.json`) next to the source code in `src/`. This only works correctly with `pip install -e .` (editable mode). A regular `pip install .` would write data into site-packages, which is not supported.
+
+#### Method 2: Manual Setup (Alternative)
+
+If you prefer not to use the editable install:
+
+```bash
+git clone https://github.com/aakarroy/vashist.ai.git
+cd vashist.ai
+
+python -m venv .venv
+.venv\Scripts\activate        # Windows
+# source .venv/bin/activate   # Linux / macOS
+
+pip install -r requirements.txt
+```
+
+### Prerequisites
+
+| Requirement | Details |
+|---|---|
+| **Python** | 3.12 (pinned in `.python-version`) |
+| **Ollama** | Must be installed and running locally on the default port |
+| **CUDA GPU** (optional) | Required for fast image captioning; CPU fallback is available with a confirmation prompt |
+| **Jina API Key** | Required only for URL ingestion; free tier available at [jina.ai](https://jina.ai) |
+
 ### Step 1: Install Ollama and Pull Required Models
 
 Install Ollama from [ollama.com/download](https://ollama.com/download), then pull the two required models:
@@ -514,6 +564,34 @@ sources.append(r"https://example.com/your-study-page")
 
 ### Step 5: Run Vashist AI
 
+**Using the installed command (recommended):**
+
+```bash
+vashist-ai
+```
+
+### CLI Commands
+
+| Command | Description |
+|---|---|
+| `/add <file\|dir\|url> ...` | Index files/directories/URLs into the shared library and attach them to the current chat |
+| `/sources` (`/ls`) | List indexed library sources and whether each is attached to the current chat |
+| `/scope` | List sources attached to the current chat |
+| `/scope add <\#\|path\|url ...>` | Attach library sources to the current chat (numbers match `/sources`) |
+| `/scope remove <\#\|path\|url ...>` | Detach sources from the current chat |
+| `/remove <\#\|path\|url\|dir\|all>` (`/rm`) | Delete sources from the library, vector store, and every chat's scope |
+| `/ask <question>` | Ask a question (or type plain text) scoped to the current chat's attached sources |
+| `/history` (`/hist`) | List non-empty conversations with message and source counts |
+| `/search <text>` | Full-text search across conversation history |
+| `/resume <id>` | Make a past conversation active, show its messages, and continue chatting with its scope |
+| `/new` (`/close`) | Start a fresh conversation with no sources attached (`/close` is an alias of `/new`) |
+| `/rename <id> <title>` | Rename a conversation |
+| `/delete-chat <id>` | Delete a conversation |
+| `/theme [key style \| reset]` | View or customize Rich terminal styles |
+| `/clear`, `/help`, `/quit` | Clear screen, show commands, or exit |
+
+**Or using the manual method:**
+
 ```bash
 cd src
 python main.py
@@ -542,6 +620,9 @@ data/NIPS-2017-attention-is-all-you-need-Paper.pdf Page:7
 ```
 
 Enter `q` to exit the loop.
+
+> [!NOTE]
+> The application writes its data (`vector_store/`, `vashist.db`, `theme.json`, `sources.json`) next to the source code in `src/`. This only works correctly with `pip install -e .` (editable mode). A regular `pip install .` would write data into site-packages, which is not supported.
 
 ---
 
