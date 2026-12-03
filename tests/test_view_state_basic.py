@@ -1,17 +1,20 @@
-"""Unit tests for basic view state (read-only resume mode)."""
+"""Unit tests for continue-chat /resume, /close alias, and unknown/ambiguous IDs."""
 from __future__ import annotations
 
-import sqlite3
-import unittest
-from unittest.mock import MagicMock
-from pathlib import Path
 import sys
+import tempfile
+import unittest
+from io import StringIO
+from pathlib import Path
+from unittest.mock import MagicMock, patch
 
-SRC_DIR = Path(__file__).resolve().parent.parent
-if str(SRC_DIR) not in sys.path:
-    sys.path.insert(0, str(SRC_DIR))
+from rich.console import Console
+from rich.theme import Theme
 
-# Mock heavy dependencies
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
 for _mod in [
     "chromadb", "ollama", "torch", "transformers", "tqdm",
     "langchain", "langchain_community", "langchain_core",
@@ -24,80 +27,68 @@ for _mod in [
 
 sys.modules.setdefault("config", MagicMock(get_settings=MagicMock(return_value=MagicMock(
     jina_api_key="", log_level="INFO", cache_ttl_seconds=300, log_file_name="logs.log"
-)))) 
-for _m in ["cache", "security", "generation", "embedding", "vector_storage",
-           "retriever", "captioner", "chunking", "document_loader"]:
+))))
+for _m in ["cache", "security", "embedding", "vector_storage",
+           "retriever", "captioner", "chunking", "document_loader", "reranker"]:
     sys.modules.setdefault(_m, MagicMock())
 
 
-def _make_test_conn():
-    """Create a fresh test connection with migrations applied."""
-    conn = sqlite3.connect(":memory:")
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA journal_mode = WAL")
-    conn.row_factory = sqlite3.Row
-    from cli_pkg.migrations import migrate
-    migrate(conn)
-    return conn
-
-
-class TestViewStateBasic(unittest.TestCase):
+class TestResumeAndClose(unittest.TestCase):
     def setUp(self):
-        from cli_pkg.view_state import clear_view
-        clear_view()
+        from cli_pkg.history_persist import reset_conversation_id
+        reset_conversation_id()
 
-    def test_ask_refused_in_view(self):
-        """Test that /ask and plain text are refused in a view."""
-        from cli_pkg.view_state import set_active_view, is_in_view
+    def tearDown(self):
+        from cli_pkg.history_persist import reset_conversation_id
+        reset_conversation_id()
+
+    def test_resume_makes_chat_active_and_keeps_active_on_unknown_or_ambiguous(self):
+        """/resume sets active chat and prints messages; unknown/ambiguous IDs keep current chat."""
+        import cli_pkg.commands_resume as cr
+        import cli_pkg.history as hist
+        from cli_pkg.history import attach_sources, create_conversation, save_exchange
+        from cli_pkg.history_persist import get_active_conversation_id, set_active_conversation_id
+        from cli_pkg.theme import DEFAULT_THEME
+
+        with tempfile.TemporaryDirectory() as td:
+            db_path = Path(td) / "test.db"
+            hist.init_db(db_path)
+            conn = hist._connect(db_path)
+            try:
+                c1 = create_conversation(conn, "Chat One")
+                save_exchange(conn, c1, "First Q", "First A", None, 0, 0, 100, [])
+                attach_sources(conn, c1, ["docA.pdf"])
+                c2 = create_conversation(conn, "Chat Two")
+                save_exchange(conn, c2, "Second Q", "Second A", None, 0, 0, 100, [])
+            finally:
+                conn.close()
+
+            buf = StringIO()
+            console = Console(file=buf, theme=Theme(DEFAULT_THEME), width=120, force_terminal=False)
+            with patch.object(hist, "DB_PATH", db_path):
+                cr.cmd_resume(console, c1[:8])
+                self.assertEqual(get_active_conversation_id(), c1)
+                output = buf.getvalue()
+                self.assertIn("First Q", output)
+                self.assertIn("First A", output)
+                self.assertIn("docA.pdf", output)
+
+                cr.cmd_resume(console, "nonexistent")
+                self.assertEqual(get_active_conversation_id(), c1)
+
+                set_active_conversation_id(c2)
+                with patch.object(cr, "_resolve_conv_id", return_value="ambiguous"):
+                    cr.cmd_resume(console, "ab")
+                self.assertEqual(get_active_conversation_id(), c2)
+
+    def test_close_aliases_new_and_clears_active_chat(self):
+        """/close aliases /new and leaves the current conversation."""
         from cli_pkg.dispatcher import handle
-        from cli_pkg.theme import load_theme
+        from cli_pkg.history_persist import get_active_conversation_id, set_active_conversation_id
+        from cli_pkg.theme import DEFAULT_THEME
 
-        # Set up a view
-        set_active_view("test-conv-id")
-        self.assertTrue(is_in_view())
-
-        # Create a mock console
+        set_active_conversation_id("active-conv-123")
         console = MagicMock()
-        theme = load_theme()
-
-        # Try to ask a question (plain text)
-        keep, _ = handle(console, theme, "What is AI?")
+        keep, _ = handle(console, dict(DEFAULT_THEME), "/close")
         self.assertTrue(keep)
-        # Should have printed warning
-        console.print.assert_called()
-        call_args = console.print.call_args[0][0]
-        self.assertIn("Read-only view", str(call_args))
-
-        # Try /ask command
-        console.reset_mock()
-        keep, _ = handle(console, theme, "/ask What is AI?")
-        self.assertTrue(keep)
-        console.print.assert_called()
-        call_args = console.print.call_args[0][0]
-        self.assertIn("Read-only view", str(call_args))
-
-    def test_close_restores_normal_behaviour(self):
-        """Test that /close restores normal behaviour."""
-        from cli_pkg.view_state import set_active_view, is_in_view, clear_view
-        from cli_pkg.dispatcher import handle
-        from cli_pkg.theme import load_theme
-        from cli_pkg.commands_resume import cmd_close
-
-        # Set up a view
-        set_active_view("test-conv-id")
-        self.assertTrue(is_in_view())
-
-        console = MagicMock()
-        theme = load_theme()
-
-        # Close the view
-        cmd_close(console, "")
-        self.assertFalse(is_in_view())
-
-        # Now /ask should work (will fail for other reasons but not read-only)
-        console.reset_mock()
-        keep, _ = handle(console, theme, "/ask What is AI?")
-        # Should not print read-only warning
-        if console.print.called:
-            call_args = console.print.call_args[0][0]
-            self.assertNotIn("Read-only view", str(call_args))
+        self.assertIsNone(get_active_conversation_id())

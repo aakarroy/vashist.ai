@@ -25,8 +25,8 @@ for _mod in [
 sys.modules.setdefault("config", MagicMock(get_settings=MagicMock(return_value=MagicMock(
     jina_api_key="", log_level="INFO", cache_ttl_seconds=300, log_file_name="logs.log"
 )))) 
-for _m in ["cache", "security", "generation", "embedding", "vector_storage",
-           "retriever", "captioner", "chunking", "document_loader"]:
+for _m in ["cache", "security", "embedding", "vector_storage",
+           "retriever", "captioner", "chunking", "document_loader","reranker"]:
     sys.modules.setdefault(_m, MagicMock())
 
 from tests.test_search_helpers import _make_test_conn

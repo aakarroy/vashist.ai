@@ -1,46 +1,87 @@
-"""Persistence helpers for conversation history."""
+"""Persistence helpers and active conversation state."""
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
-from cli_pkg.history import _connect, create_conversation, init_db, save_exchange
-from cli_pkg.view_state import get_active_view
+from cli_pkg.history import (
+    _connect,
+    create_conversation,
+    init_db,
+    purge_empty_conversations,
+    save_exchange,
+)
 
-
-# Module-level state for current conversation
 _current_conversation_id: str | None = None
 
 
-def _get_conn(db_path: str | None = None):
-    """Get a database connection, initializing if needed."""
+def _get_conn(db_path: Path | str | None = None):
+    """Get a database connection, initializing and migrating if needed."""
     init_db(db_path)
     return _connect(db_path)
 
 
-def get_or_create_conversation_id(console, first_user_message: str, db_path: str | None = None) -> str:
-    """Get the current conversation ID, creating one if needed.
-    
-    If there's an active resume view, return that conversation ID instead of creating a new one.
-    """
-    global _current_conversation_id
-    
-    # Check if there's an active resume view
-    active_view = get_active_view()
-    if active_view is not None:
-        return active_view
-    
-    if _current_conversation_id is None:
-        title = first_user_message[:60]
-        conn = _get_conn(db_path)
-        _current_conversation_id = create_conversation(conn, title)
-        # Don't close here - let the caller manage the connection
+def get_active_conversation_id() -> str | None:
+    """Return the active conversation ID, or None if no chat is active yet."""
     return _current_conversation_id
 
 
-def reset_conversation_id() -> None:
-    """Reset the current conversation ID (for /new command)."""
+def set_active_conversation_id(conv_id: str | None) -> None:
+    """Set the active conversation ID (used by /resume, /new, /delete-chat)."""
     global _current_conversation_id
-    _current_conversation_id = None
+    _current_conversation_id = conv_id
+
+
+def reset_conversation_id() -> None:
+    """Reset the active conversation ID (for /new and /close commands)."""
+    set_active_conversation_id(None)
+
+
+def ensure_conversation_id(
+    db_path: Path | str | None = None,
+    title: str = "New chat",
+) -> str:
+    """Return the active conversation ID, creating one lazily if needed."""
+    global _current_conversation_id
+    if _current_conversation_id is None:
+        conn = _get_conn(db_path)
+        try:
+            _current_conversation_id = create_conversation(conn, title)
+        finally:
+            conn.close()
+    return _current_conversation_id
+
+
+def get_or_create_conversation_id(
+    console,
+    first_user_message: str,
+    db_path: Path | str | None = None,
+) -> str:
+    """Get or lazily create the active conversation ID."""
+    title = first_user_message[:60] if first_user_message else "New chat"
+    return ensure_conversation_id(db_path, title=title)
+
+
+def purge_empty_on_startup(db_path: Path | str | None = None) -> int:
+    """Remove any empty conversations left over from prior sessions."""
+    conn = _get_conn(db_path)
+    try:
+        return purge_empty_conversations(conn)
+    finally:
+        conn.close()
+
+
+def _build_references(
+    text_refs: list[tuple[str, int | None]] | None,
+    image_refs: list[str] | None,
+) -> list[dict]:
+    """Convert structured text/image refs into DB row dicts."""
+    refs: list[dict] = []
+    for path, page in text_refs or []:
+        refs.append({"kind": "text", "location": path, "page": page})
+    for uri in image_refs or []:
+        refs.append({"kind": "image", "location": uri, "page": None})
+    return refs
 
 
 def persist_exchange(
@@ -49,8 +90,7 @@ def persist_exchange(
     answer_text: str = "",
     from_cache: bool = False,
     latency_ms: int | None = None,
-    db_path: str | None = None,
-    # Structured fields (new API)
+    db_path: Path | str | None = None,
     persona: str | None = None,
     answer: str | None = None,
     text_refs: list[tuple[str, int | None]] | None = None,
@@ -58,20 +98,13 @@ def persist_exchange(
     warnings: list[str] | None = None,
     model: str = "qwen2.5:3b",
 ) -> None:
-    """Persist a Q&A exchange to history using structured values.
-    
-    Can be called with either the old API (answer_text) or new API (structured fields).
-    """
+    """Persist a Q&A exchange to history using structured values."""
+    pii_markers = (
+        "[EMAIL REDACTED]", "[PHONE REDACTED]", "[SSN REDACTED]",
+        "[CARD REDACTED]", "[IP REDACTED]",
+    )
     try:
-        # Build references list from structured fields
-        references = []
-        if text_refs:
-            for path, page in text_refs:
-                references.append({"kind": "text", "location": path, "page": page})
-        if image_refs:
-            for uri in image_refs:
-                references.append({"kind": "image", "location": uri, "page": None})
-
+        refs = _build_references(text_refs, image_refs)
         conn = _get_conn(db_path)
         try:
             conv_id = get_or_create_conversation_id(console, query, db_path)
@@ -79,18 +112,15 @@ def persist_exchange(
                 conn,
                 conv_id,
                 user_content=query,
-                assistant_content=answer or "",
+                assistant_content=answer if answer is not None else answer_text,
                 persona=persona,
-                pii_masked=1 if any(marker in query for marker in [
-                    "[EMAIL REDACTED]", "[PHONE REDACTED]", "[SSN REDACTED]",
-                    "[CARD REDACTED]", "[IP REDACTED]"
-                ]) else 0,
+                pii_masked=1 if any(m in query for m in pii_markers) else 0,
                 from_cache=1 if from_cache else 0,
                 latency_ms=latency_ms,
-                references=references,
+                references=refs,
             )
         finally:
             conn.close()
-    except Exception as e:
+    except Exception:
         logging.exception("Failed to persist exchange to history")
         console.print("[warn]Could not save to history.[/]")

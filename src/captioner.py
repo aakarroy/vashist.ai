@@ -1,41 +1,29 @@
+import os
 import tqdm
 from PIL import Image
-import os
-import torch
 import logging
-from transformers import AutoProcessor, AutoModelForCausalLM
+import ollama
+from config import get_settings
+
+settings = get_settings()
 
 logger = logging.getLogger(__name__)
 
+CAPTION_PROMPT = """Analyze this study image for a search index. Output two concise, factual sections without filler:
+1. Visual Summary: Describe the diagram, chart, figure, or visual structure and the concept it explains.
+2. Extracted Text: Transcribe all visible labels, headings, equations, and table values accurately."""
 
 class CPUOnlyError(RuntimeError):
     """Raised when CaptionGenerator detects CPU-only environment and needs user confirmation."""
     pass
 
-
 class CaptionGenerator:
-    def __init__(self, model_name="microsoft/git-base", allow_cpu=False):
+    def __init__(self, model_name=f"{settings.captioner_model_name}", allow_cpu=True):
         # print(f"Generating Captions via {model_name}")
-        logger.info(f"Generating Captions via {model_name}")
-        self.device = "cuda" if torch.cuda.is_available() else "cpu"
-        if self.device == "cpu" and not allow_cpu:
-            logger.error("No GPU Found")
-            logger.warning("CPU is being used, which will result in longer wait time. Check hardware requirements and drivers.")
-            raise CPUOnlyError("GPU not available. Set allow_cpu=True to proceed on CPU.")
-
-        self.torch_dtype = torch.float16 if self.device == "cuda" else torch.float32
-        try:
-            self.processor = AutoProcessor.from_pretrained(model_name, trust_remote_code=True)
-            self.model = AutoModelForCausalLM.from_pretrained(
-                model_name,
-                torch_dtype=self.torch_dtype,
-                trust_remote_code=True
-            ).to(self.device)
-        except Exception as e:
-            logger.critical("Loading Captioning Model Failed.")
-            raise
+        self.model = model_name
 
     def generate_caption(self,imgs):
+        logger.info(f"Generating Captions...")
         min_kb = 5
         valid_images = []
         for img in imgs:
@@ -49,26 +37,33 @@ class CaptionGenerator:
                     width, height = pil_img.size        
                 if width > 500 and height > 500:
                     valid_images.append(img)
-        imgs = valid_images 
         captioned_images = []
         logger.info(f"Generating Captions....")
-        for img in tqdm.tqdm(imgs,desc="Captioning Images"):
+        for img in tqdm.tqdm(valid_images,desc="Captioning Images"):
             img_path = img["image_path"]
+            temp_image = f"{img_path}_resized.jpg"
             with Image.open(img_path).convert("RGB") as pil_img:
-                pil_img.thumbnail((512, 512))
-                inputs = self.processor(images=pil_img, return_tensors="pt").to(self.device, dtype=self.torch_dtype)
-                with torch.no_grad():
-                    generated_ids = self.model.generate(
-                        pixel_values=inputs.pixel_values,
-                        min_new_tokens = 20,
-                        max_new_tokens = 100
-                    )
-                    generated_text = self.processor.batch_decode(generated_ids, skip_special_tokens=True)[0]
-
+                pil_img.thumbnail((1280, 1280))
+                pil_img.save(temp_image,format="JPEG",quality=92)
+            try:
+                response = ollama.chat(
+                    model=self.model,
+                    messages = [{
+                        "role" : "user",
+                        "content" : CAPTION_PROMPT,
+                        "images" : [temp_image]
+                    }],
+                    think=False,
+                    options={"temperature":0.1,"num_predict":600},
+                )
+                generated_text = response["message"]["content"].strip()
                 captioned_images.append({
                         "caption": generated_text,
                         "image_path": img_path,
                         "metadata": img["metadata"]
                 })
+            finally:
+                if(os.path.exists(temp_image)):
+                    os.remove(temp_image)
 
         return captioned_images

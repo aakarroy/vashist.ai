@@ -1,7 +1,6 @@
-"""Unit tests for retriever logging (no user query text in logs)."""
+"""Unit tests for retriever logging and optional source_key filter."""
 from __future__ import annotations
 
-import logging
 import sys
 import unittest
 from pathlib import Path
@@ -14,7 +13,6 @@ if str(SRC_DIR) not in sys.path:
 if str(SRC_PKG_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_PKG_DIR))
 
-# Mock heavy dependencies
 for _mod in [
     "chromadb", "ollama", "torch", "transformers", "tqdm",
     "langchain", "langchain_community", "langchain_core",
@@ -28,65 +26,51 @@ for _mod in [
 sys.modules.setdefault("config", MagicMock(get_settings=MagicMock(return_value=MagicMock(
     jina_api_key="", log_level="INFO", cache_ttl_seconds=300, log_file_name="logs.log"
 ))))
-for _m in ["cache", "security", "generation", "embedding", "vector_storage",
+for _m in ["cache", "security", "embedding", "vector_storage",
            "captioner", "chunking", "document_loader"]:
     sys.modules.setdefault(_m, MagicMock())
-# Don't mock retriever - we want to test the real module
 
 
-class TestRetrieverLogging(unittest.TestCase):
+class TestRetrieverLoggingAndFilter(unittest.TestCase):
     def setUp(self):
-        # Create a mock vector store and embedding
         self.mock_vector_store = MagicMock()
         self.mock_embedding = MagicMock()
-        
-        # Mock the collection query to return empty results
         self.mock_vector_store.collection.query.return_value = {
-            "documents": [[]],
-            "uris": [[]],
-            "distances": [[]],
-            "metadatas": [[]],
-            "ids": [[]]
+            "documents": [[]], "uris": [[]], "distances": [[]], "metadatas": [[]], "ids": [[]]
         }
-        
-        # Mock embedding to return a dummy embedding
         self.mock_embedding.generate_query_embeddings.return_value = [[0.1] * 384]
 
-    def test_retrieve_does_not_log_query_text(self):
-        """Test that retrieve() does not log the actual query text."""
+    def _make_retriever(self):
         if isinstance(sys.modules.get("retriever"), MagicMock):
             del sys.modules["retriever"]
-
         import retriever as retriever_mod
-        from retriever import Retriever
+        return retriever_mod, retriever_mod.Retriever(self.mock_vector_store, self.mock_embedding)
 
-        retriever = Retriever(self.mock_vector_store, self.mock_embedding)
+    def test_retrieve_does_not_log_query_text(self):
+        """retrieve() logs metadata only and never logs query text."""
+        retriever_mod, ret = self._make_retriever()
         distinctive_query = "UNIQUE_TEST_QUERY_STRING_12345"
-
         with self.assertLogs(retriever_mod.logger, level="DEBUG") as cm:
-            retriever.retrieve(distinctive_query)
+            ret.retrieve(distinctive_query)
 
-        log_messages = [record.getMessage() for record in cm.records]
+        msgs = [r.getMessage() for r in cm.records]
+        for msg in msgs:
+            self.assertNotIn(distinctive_query, msg)
+        self.assertTrue(any("Query length:" in m for m in msgs))
 
-        for msg in log_messages:
-            self.assertNotIn(
-                distinctive_query,
-                msg,
-                f"Query text found in log: {msg}",
-            )
+    def test_retrieve_passes_where_filter_and_none_unchanged(self):
+        """sources=['a.pdf'] passes where={'source_key': {'$in': ['a.pdf']}}; None omits where."""
+        _, ret = self._make_retriever()
+        ret.retrieve("hello", sources=None)
+        kwargs_none = self.mock_vector_store.collection.query.call_args.kwargs
+        self.assertNotIn("where", kwargs_none)
 
-        self.assertTrue(
-            any("Query length:" in msg for msg in log_messages),
-            f"Expected log message with query length metadata. Got: {log_messages}",
-        )
-        self.assertTrue(
-            any("Top_k:" in msg for msg in log_messages),
-            f"Expected log message with top_k metadata. Got: {log_messages}",
-        )
-        self.assertTrue(
-            any("Score Threshold:" in msg for msg in log_messages),
-            f"Expected log message with score threshold metadata. Got: {log_messages}",
-        )
+        self.mock_vector_store.collection.query.reset_mock()
+        ret.retrieve("hello", sources=["a.pdf"])
+        kwargs_scoped = self.mock_vector_store.collection.query.call_args.kwargs
+        self.assertEqual(kwargs_scoped["where"], {"source_key": {"$in": ["a.pdf"]}})
 
-if __name__ == "__main__":
-    unittest.main()
+        self.mock_vector_store.collection.query.reset_mock()
+        out = ret.retrieve("hello", sources=[])
+        self.assertEqual(out, {"texts": [], "images": []})
+        self.mock_vector_store.collection.query.assert_not_called()

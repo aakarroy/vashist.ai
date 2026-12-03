@@ -60,23 +60,36 @@ END;
 PRAGMA user_version = 1;
 """
 
+MIGRATION_2_SQL = """
+CREATE TABLE conversation_sources (
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    source          TEXT NOT NULL,
+    added_at        TEXT NOT NULL,
+    PRIMARY KEY (conversation_id, source)
+);
+
+CREATE INDEX idx_conv_sources_source ON conversation_sources(source);
+
+PRAGMA user_version = 2;
+"""
 
 MIGRATIONS = [
     MIGRATION_1_SQL,
+    MIGRATION_2_SQL,
 ]
 
 
-def migrate(conn: sqlite3.Connection) -> None:
-    """Apply all pending migrations to the database."""
+def migrate(conn: sqlite3.Connection) -> int:
+    """Apply pending migrations and return the previous schema version."""
     cursor = conn.cursor()
     cursor.execute("PRAGMA user_version")
-    current_version = cursor.fetchone()[0]
+    previous_version = int(cursor.fetchone()[0])
     target_version = len(MIGRATIONS)
 
-    if current_version >= target_version:
-        return
+    if previous_version >= target_version:
+        return previous_version
 
-    for version in range(current_version + 1, target_version + 1):
-        migration_sql = MIGRATIONS[version - 1]
-        cursor.executescript(migration_sql)
+    for version in range(previous_version + 1, target_version + 1):
+        cursor.executescript(MIGRATIONS[version - 1])
         conn.commit()
+    return previous_version

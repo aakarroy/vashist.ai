@@ -27,6 +27,7 @@ from cli_pkg.theme import load_theme
 from cli_pkg.render import banner
 from cli_pkg.registry import load_registry
 from cli_pkg.dispatcher import handle
+from cli_pkg.history_persist import purge_empty_on_startup
 
 
 def _setup_logging() -> None:
@@ -55,6 +56,10 @@ def _setup_logging() -> None:
 def main() -> None:
     """Run the Vashist AI CLI in REPL mode or one-shot mode."""
     _setup_logging()
+    try:
+        purge_empty_on_startup()
+    except Exception as e:
+        logging.warning("Startup purge skipped: %s", type(e).__name__)
 
     theme = load_theme()
     console = Console(theme=Theme(theme), file=sys.stdout, highlight=False)

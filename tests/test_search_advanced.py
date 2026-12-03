@@ -25,8 +25,8 @@ for _mod in [
 sys.modules.setdefault("config", MagicMock(get_settings=MagicMock(return_value=MagicMock(
     jina_api_key="", log_level="INFO", cache_ttl_seconds=300, log_file_name="logs.log"
 )))) 
-for _m in ["cache", "security", "generation", "embedding", "vector_storage",
-           "retriever", "captioner", "chunking", "document_loader"]:
+for _m in ["cache", "security", "embedding", "vector_storage",
+           "retriever", "captioner", "chunking", "document_loader","reranker"]:
     sys.modules.setdefault(_m, MagicMock())
 
 from tests.test_search_helpers import _make_test_conn
@@ -40,13 +40,16 @@ class TestSearchAdvanced(unittest.TestCase):
     def tearDown(self):
         self.conn.close()
 
-    def test_search_works_during_readonly_view(self):
-        """Test that /search works during a read-only view without changing view state."""
-        from cli_pkg.view_state import set_active_view, is_in_view, get_active_view
+    def test_search_works_while_resumed_chat_active(self):
+        """Test that /search works while a resumed conversation is active without changing it."""
+        from cli_pkg.history_persist import (
+            get_active_conversation_id,
+            reset_conversation_id,
+            set_active_conversation_id,
+        )
         from cli_pkg.history import create_conversation, save_exchange
         from cli_pkg.history_search import search_conversations
 
-        # Create a conversation and set it as active view
         conv_id = create_conversation(self.conn, "Viewed Conversation")
         save_exchange(
             self.conn, conv_id,
@@ -59,16 +62,13 @@ class TestSearchAdvanced(unittest.TestCase):
             references=[],
         )
 
-        set_active_view(conv_id)
-        self.assertTrue(is_in_view())
-
-        # Search should work
-        rows = search_conversations(self.conn, "systems programming")
-        self.assertEqual(len(rows), 1)
-
-        # View state should be unchanged
-        self.assertTrue(is_in_view())
-        self.assertEqual(get_active_view(), conv_id)
+        set_active_conversation_id(conv_id)
+        try:
+            rows = search_conversations(self.conn, "systems programming")
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(get_active_conversation_id(), conv_id)
+        finally:
+            reset_conversation_id()
 
     def test_hostile_inputs_no_raise(self):
         """Test that hostile inputs don't raise exceptions."""

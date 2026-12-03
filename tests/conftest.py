@@ -8,16 +8,30 @@ for _mod in [
     "langchain", "langchain_community", "langchain_core",
     "langchain_ollama", "langchain_text_splitters",
     "unstructured", "fitz", "pptx", "PIL", "requests", "pydantic_settings",
+    "scipy", "scipy.stats", "scipy.stats._distribution_infrastructure",
+    "scipy._lib", "scipy._lib._array_api", "scipy._external",
+    "scipy._external.array_api_compat", "scipy._external.array_api_compat.common",
+    "scipy._external.array_api_compat.common._helpers",
+    "sklearn", "sklearn.feature_extraction", "sklearn.feature_extraction.text",
+    "sklearn.utils", "sklearn.utils._chunking", "sklearn.utils._param_validation",
+    "sklearn.utils.validation", "sklearn.utils._array_api", "sklearn.utils.fixes",
+    "sklearn.base", "sklearn.utils._metadata_requests",
 ]:
     sys.modules[_mod] = MagicMock()
     for _sub in ["document_loaders", "document_loaders.PyMuPDFLoader"]:
         sys.modules[f"{_mod}.{_sub}"] = MagicMock()
 
+# Specifically mock langchain_community.retrievers for BM25Retriever
+sys.modules["langchain_community.retrievers"] = MagicMock()
+
+# Mock langchain_core.documents for Document
+sys.modules["langchain_core.documents"] = MagicMock()
+
 sys.modules["config"] = MagicMock(get_settings=MagicMock(return_value=MagicMock(
     jina_api_key="", log_level="INFO", cache_ttl_seconds=300, log_file_name="logs.log"
 )))
 for _m in ["embedding", "vector_storage",
-           "captioner", "chunking", "document_loader","reranker"]:
+           "captioner", "chunking", "document_loader", "reranker"]:
     sys.modules[_m] = MagicMock()
 
 # Mock security module with PIIDetector and OutPutValidator
@@ -75,58 +89,7 @@ class MockCacheLayer:
 real_cache = MockCacheLayer()
 sys.modules["cache"] = MagicMock(cached=real_cache, CacheLayer=MagicMock(return_value=real_cache))
 
-# Mock generation module with all necessary attributes
-from dataclasses import dataclass
-from typing import List, Tuple, Optional
-
-@dataclass(frozen=True)
-class MockAnswerResult:
-    """Mock AnswerResult for testing."""
-    persona: Optional[str]
-    answer: str
-    text_refs: List[Tuple[str, Optional[int]]]
-    image_refs: List[str]
-    warnings: List[str]
-
+# Mock llm for tests that need it
 mock_llm = MagicMock()
 mock_llm.invoke.return_value = MagicMock(content="Mock response")
 mock_llm.stream.return_value = iter([MagicMock(content="Mock token")])
-
-mock_generation = MagicMock()
-mock_generation.llm = mock_llm
-mock_generation.AnswerResult = MockAnswerResult
-mock_generation.cached = MagicMock()
-mock_generation.cached._cache = {}
-mock_generation.cached._make_key = lambda x: "test_key"
-mock_generation.cached.set = MagicMock()
-mock_generation.cached.get = MagicMock(return_value=None)
-
-# Mock generate_answer to return a proper AnswerResult
-def mock_generate_answer(retriever, query):
-    return MockAnswerResult(
-        persona="Test Persona",
-        answer="Test answer",
-        text_refs=[("test.pdf", 1)],
-        image_refs=["/tmp/img.png"],
-        warnings=[]
-    )
-
-mock_generation.generate_answer = MagicMock(side_effect=mock_generate_answer)
-
-# Mock stream_answer to yield proper events
-def mock_stream_answer(retriever, query):
-    yield ("persona", "Test Persona")
-    yield ("token", "Test ")
-    yield ("token", "answer")
-    yield ("done", MockAnswerResult(
-        persona="Test Persona",
-        answer="Test answer",
-        text_refs=[("test.pdf", 1)],
-        image_refs=["/tmp/img.png"],
-        warnings=[]
-    ))
-
-mock_generation.stream_answer = MagicMock(side_effect=mock_stream_answer)
-mock_generation.multi_query = MagicMock(return_value=["query variation 1", "query variation 2"])
-
-sys.modules["generation"] = mock_generation

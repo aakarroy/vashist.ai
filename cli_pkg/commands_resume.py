@@ -1,11 +1,19 @@
-"""Command handler for /resume - view past conversation read-only, and /close to leave view."""
+"""Command handlers for /resume (continue a past conversation) and /close."""
 from __future__ import annotations
 
 from rich.panel import Panel
 from rich.text import Text
 
-from cli_pkg.history import _connect, init_db, load_conversation, load_references
-from cli_pkg.view_state import get_active_view, is_in_view, set_active_view
+from cli_pkg.commands_history import cmd_new
+from cli_pkg.history import (
+    _connect,
+    find_conversation_by_prefix,
+    init_db,
+    list_conversation_sources,
+    load_conversation,
+    load_references,
+)
+from cli_pkg.history_persist import set_active_conversation_id
 
 
 def _get_conn():
@@ -16,7 +24,6 @@ def _get_conn():
 
 def _resolve_conv_id(prefix: str) -> str | None:
     """Resolve a conversation ID from a prefix. Returns None if not found or ambiguous."""
-    from cli_pkg.history import find_conversation_by_prefix
     conn = _get_conn()
     try:
         matches = find_conversation_by_prefix(conn, prefix)
@@ -30,57 +37,43 @@ def _resolve_conv_id(prefix: str) -> str | None:
     return matches[0]["id"]
 
 
-def _render_conversation(console, conv_id: str, messages: list, references: list) -> None:
-    """Render a conversation in read-only view."""
-    # Group references by message_id
+def _render_conversation(console, conv_id: str, messages: list, references: list, sources: list[str]) -> None:
+    """Render a resumed conversation header, attached sources, and earlier messages."""
     refs_by_msg: dict[int, list[dict]] = {}
     for ref in references:
         refs_by_msg.setdefault(ref["message_id"], []).append(ref)
 
-    console.print(Panel(
-        Text(f"Conversation: {messages[0]['created_at']}  |  ID: {conv_id}", style="muted"),
-        border_style="accent",
-        title="[accent]Resume[/]",
-    ))
+    header = f"Conversation: {messages[0]['created_at']}  |  ID: {conv_id}  |  Sources: {len(sources)}"
+    if sources:
+        header += "\nAttached: " + ", ".join(sources)
+    console.print(Panel(Text(header, style="muted"), border_style="accent", title="[accent]Resume[/]"))
 
     for msg in messages:
         if msg["role"] == "user":
-            console.print(Panel(
-                Text(msg["content"], style="prompt"),
-                title="[prompt]You[/]",
-                border_style="prompt",
-                padding=(0, 1),
-            ))
-        else:
-            if msg["persona"]:
-                console.print(Text(msg["persona"], style="persona"))
-            subtitle = "[muted]cached[/]" if msg["from_cache"] else None
-            console.print(Panel(
-                Text(msg["content"], style="answer"),
-                border_style="answer_border",
-                style="answer",
-                subtitle=subtitle,
-                padding=(1, 2),
-            ))
-            # Show references for this assistant message
-            msg_refs = refs_by_msg.get(msg["id"], [])
-            text_refs = [r for r in msg_refs if r["kind"] == "text"]
-            image_refs = [r for r in msg_refs if r["kind"] == "image"]
-            if text_refs:
-                console.print("[accent]References[/]")
-                for r in text_refs:
-                    page_str = f" Page:{r['page']}" if r["page"] is not None else ""
-                    console.print(f"  [refs]{r['location']}{page_str}[/]")
-            if image_refs:
-                console.print("[accent]Visual references[/]")
-                for r in image_refs:
-                    console.print(f"  [refs]{r['location']}[/]")
+            console.print(Panel(Text(msg["content"], style="prompt"), title="[prompt]You[/]", border_style="prompt", padding=(0, 1)))
+            continue
+        if msg["persona"]:
+            console.print(Text(msg["persona"], style="persona"))
+        subtitle = "[muted]cached[/]" if msg["from_cache"] else None
+        console.print(Panel(Text(msg["content"], style="answer"), border_style="answer_border", style="answer", subtitle=subtitle, padding=(1, 2)))
+        msg_refs = refs_by_msg.get(msg["id"], [])
+        text_refs = [r for r in msg_refs if r["kind"] == "text"]
+        image_refs = [r for r in msg_refs if r["kind"] == "image"]
+        if text_refs:
+            console.print("[accent]References[/]")
+            for r in text_refs:
+                page_str = f" Page:{r['page']}" if r["page"] is not None else ""
+                console.print(f"  [refs]{r['location']}{page_str}[/]")
+        if image_refs:
+            console.print("[accent]Visual references[/]")
+            for r in image_refs:
+                console.print(f"  [refs]{r['location']}[/]")
 
-    console.print("[muted]Read-only view. Use /close to leave, /new to start fresh, or /resume <other-id> to switch.[/]")
+    console.print("[muted]Resumed conversation. New questions append here; use /new or /close to start fresh.[/]")
 
 
 def cmd_resume(console, args: str) -> None:
-    """Show a past conversation read-only."""
+    """Make a past conversation active, print its messages, and continue from the prompt."""
     prefix = args.strip()
     if not prefix:
         console.print("[warn]Usage:[/] /resume <id>")
@@ -98,6 +91,7 @@ def cmd_resume(console, args: str) -> None:
     try:
         messages = load_conversation(conn, conv_id)
         references = load_references(conn, conv_id)
+        sources = list_conversation_sources(conn, conv_id)
     finally:
         conn.close()
 
@@ -105,15 +99,10 @@ def cmd_resume(console, args: str) -> None:
         console.print(f"[error]Conversation '{prefix}' not found.[/]")
         return
 
-    # Set the active view
-    set_active_view(conv_id)
-    _render_conversation(console, conv_id, messages, references)
+    set_active_conversation_id(conv_id)
+    _render_conversation(console, conv_id, messages, references, sources)
 
 
-def cmd_close(console, _: str = "") -> None:
-    """Leave the current read-only resume view."""
-    if not is_in_view():
-        console.print("[muted]No active view to close.[/]")
-        return
-    set_active_view(None)
-    console.print("[success]Left read-only view.[/]")
+def cmd_close(console, args: str = "") -> None:
+    """Alias of /new: leave the current conversation and start a fresh one."""
+    cmd_new(console, args)

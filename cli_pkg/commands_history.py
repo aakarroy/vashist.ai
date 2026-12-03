@@ -1,13 +1,9 @@
 """Command handlers for conversation history: /history, /new, /rename, /delete-chat."""
 from __future__ import annotations
 
-import logging
-from pathlib import Path
-
 from rich import box
 from rich.prompt import Confirm
 from rich.table import Table
-from rich.text import Text
 
 from cli_pkg.history import (
     _connect,
@@ -17,8 +13,11 @@ from cli_pkg.history import (
     list_conversations,
     rename_conversation,
 )
-from cli_pkg.history_persist import persist_exchange, reset_conversation_id
-from cli_pkg.view_state import clear_view, get_active_view
+from cli_pkg.history_persist import (
+    get_active_conversation_id,
+    persist_exchange,
+    reset_conversation_id,
+)
 
 
 def _get_conn():
@@ -43,7 +42,7 @@ def _resolve_conv_id(prefix: str) -> str | None:
 
 
 def cmd_history(console, _: str = "") -> None:
-    """List past conversations."""
+    """List past conversations with message and source counts."""
     conn = _get_conn()
     try:
         rows = list_conversations(conn)
@@ -60,23 +59,26 @@ def cmd_history(console, _: str = "") -> None:
     table.add_column("Title", overflow="fold")
     table.add_column("Last Updated", style="muted")
     table.add_column("Messages", justify="right")
+    table.add_column("Sources", justify="right")
 
     for i, row in enumerate(rows, 1):
-        short_id = row["id"][:8]
-        table.add_row(str(i), short_id, row["title"], row["updated_at"], str(row["message_count"]))
+        table.add_row(
+            str(i),
+            row["id"][:8],
+            row["title"],
+            row["updated_at"],
+            str(row["message_count"]),
+            str(row["source_count"]),
+        )
 
     console.print(table)
-    console.print("[muted]Use /resume <id> to view a conversation.[/]")
+    console.print("[muted]Use /resume <id> to continue a conversation.[/]")
 
 
 def cmd_new(console, _: str = "") -> None:
-    """Start a new conversation for the next question."""
+    """Start a fresh conversation with no sources attached."""
     reset_conversation_id()
-    # Leave any active view
-    if get_active_view() is not None:
-        clear_view()
-        console.print("[muted]Left read-only view.[/]")
-    console.print("[success]New conversation started.[/] Next question will create a new session.")
+    console.print("[success]New conversation started.[/] Next question or /add creates a fresh session.")
 
 
 def cmd_rename(console, args: str) -> None:
@@ -108,7 +110,7 @@ def cmd_rename(console, args: str) -> None:
     if ok:
         console.print(f"[success]Renamed conversation {conv_id[:8]} to '{new_title}'.[/]")
     else:
-        console.print(f"[error]Conversation not found.[/]")
+        console.print("[error]Conversation not found.[/]")
 
 
 def cmd_delete_chat(console, args: str) -> None:
@@ -137,10 +139,9 @@ def cmd_delete_chat(console, args: str) -> None:
         conn.close()
 
     if ok:
-        # If we deleted the conversation that was in view, leave the view
-        if get_active_view() == conv_id:
-            clear_view()
-            console.print("[muted]Left read-only view (deleted conversation was open).[/]")
+        if get_active_conversation_id() == conv_id:
+            reset_conversation_id()
+            console.print("[muted]Cleared active conversation.[/]")
         console.print(f"[success]Deleted conversation {conv_id[:8]}.[/]")
     else:
-        console.print(f"[error]Conversation not found.[/]")
+        console.print("[error]Conversation not found.[/]")

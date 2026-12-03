@@ -29,7 +29,7 @@ load_dotenv()
 
 def main():
     """Getting Sources"""
-    PARENT_DIR = r"vashist.ai\data"
+    PARENT_DIR = r"data"
     try:
         sources = [os.path.join(PARENT_DIR,_) for _ in os.listdir(PARENT_DIR)] #list containing all the data uploaded by the user. .pdf, .pptx and urls only
         api_key = settings.jina_api_key
@@ -44,7 +44,7 @@ def main():
     except FileNotFoundError as e:
             logger.critical(f"{PARENT_DIR} DO NOT EXISTS.")
     
-    if(not os.path.isdir("vector_store")):
+    if(not os.path.isdir(r"vector_store")):
         """Loading Data and Images from Sources"""
         loader = Loaders(sources)
         all_doc = loader.all_doc
@@ -72,18 +72,22 @@ def main():
         
     # """Generation"""
     while(True):
-        query = input("Enter Your Query: (enter Q to quit) ")
+        query = input("Enter Your Query: (enter q to quit) ")
         if(query == 'q'):
             break
         found = piidetector.detect(query)
+        print(f"found: {found}")
         if found:
             logger.warning(f"PII Detected of Type : {found}")
             query = piidetector.mask(query)
+            # print(f"query:{query}")
         # print(cached._cache)
-            if(cached.get(query) is None):
-                generation(retriever,query)
-                continue
-        print(cached.get(query))
+        if(cached.get(query)==None):
+            # print("hi")
+            generation(retriever,query)
+            continue
+        else:
+            print(cached.get(query))
 
 if __name__ == "__main__":
     main()

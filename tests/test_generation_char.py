@@ -31,6 +31,8 @@ class TestGenerationCharacterization(unittest.TestCase):
     def setUpClass(cls):
         cls._prev_generation = sys.modules.get("generation")
         cls._prev_reranker = sys.modules.get("reranker")
+        cls._prev_security = sys.modules.get("security")
+        cls._prev_cache = sys.modules.get("cache")
 
         if isinstance(cls._prev_generation, MagicMock):
             del sys.modules["generation"]
@@ -40,6 +42,51 @@ class TestGenerationCharacterization(unittest.TestCase):
         mock_reranker_mod.Reranker.return_value.rerank.side_effect = _passthrough_rerank
         mock_reranker_mod.rerank.side_effect = _passthrough_rerank
         sys.modules["reranker"] = mock_reranker_mod
+
+        # Mock security module with real PIIDetector and OutPutValidator behavior
+        mock_pii_detector = MagicMock()
+        mock_pii_detector.detect.return_value = {}
+        mock_pii_detector.mask.side_effect = lambda x: x.replace("test@example.com", "[EMAIL REDACTED]")
+        mock_validator = MagicMock()
+        mock_validator.detect.side_effect = lambda x: (
+            x.replace("test@example.com", "[EMAIL REDACTED]").replace("Here is how to hack", "[Response blocked: Potentially Harmful Content]"),
+            ["Harmful Content Blocked"] if "Here is how to hack" in x else []
+        )
+        mock_security = MagicMock(
+            PIIDetector=MagicMock(return_value=mock_pii_detector),
+            OutPutValidator=MagicMock(return_value=mock_validator)
+        )
+        sys.modules["security"] = mock_security
+
+        # Mock cache module with real CacheLayer behavior
+        import hashlib
+        import time
+        class MockCacheLayer:
+            def __init__(self):
+                self.ttl = 300
+                self._cache = {}
+            def _make_key(self, query):
+                query_str = str(query).strip().lower()
+                key = hashlib.sha256(query_str.encode()).hexdigest()
+                return key
+            def get(self, query):
+                key = self._make_key(query)
+                if key in self._cache:
+                    cache_entry = self._cache[key]
+                    if time.time() - cache_entry['timestamp'] < self.ttl:
+                        return cache_entry['response']
+                    else:
+                        del self._cache[key]
+                return None
+            def set(self, query, response):
+                key = self._make_key(query)
+                self._cache[key] = {
+                    "query": str(query),
+                    "response": str(response),
+                    "timestamp": time.time()
+                }
+        real_cache = MockCacheLayer()
+        sys.modules["cache"] = MagicMock(cached=real_cache, CacheLayer=MagicMock(return_value=real_cache))
 
         cls.gen_mod = importlib.import_module("generation")
 
@@ -54,6 +101,14 @@ class TestGenerationCharacterization(unittest.TestCase):
             sys.modules["reranker"] = cls._prev_reranker
         else:
             sys.modules.pop("reranker", None)
+        if cls._prev_security is not None:
+            sys.modules["security"] = cls._prev_security
+        else:
+            sys.modules.pop("security", None)
+        if cls._prev_cache is not None:
+            sys.modules["cache"] = cls._prev_cache
+        else:
+            sys.modules.pop("cache", None)
 
     def setUp(self):
         self.mock_retriever = MagicMock()

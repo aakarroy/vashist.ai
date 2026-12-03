@@ -1,4 +1,5 @@
 import os
+os.environ["ANONYMIZED_TELEMETRY"] = "False"
 import uuid
 import logging
 from chromadb import PersistentClient
@@ -9,7 +10,7 @@ logger = logging.getLogger(__name__)
 
 
 class VectorStore:
-    def __init__(self,collection_name="Multi_Media_Storage",persistent_dir="vector_store"):
+    def __init__(self,collection_name="Multi_Media_Storage",persistent_dir=r"vector_store"):
         # print(f"Initializing Vector Storage at {persistent_dir}")
         self.collection_name = collection_name
         self.persistent_dir = persistent_dir
