@@ -44,8 +44,8 @@ class ReRanker:
             # print(score)
             item["reranked_score"] = round(float(score),4)
 
-        reranked_texts = [item for item in sorted(texts,key=lambda x: x["reranked_score"],reverse=True) if item["reranked_score"]>0.20][:top_k_texts]
-        reranked_imgs = [item for item in sorted(images,key=lambda x: x["reranked_score"],reverse=True) if item["reranked_score"]>0.20][:top_k_images]
+        reranked_texts = [item for item in sorted(texts,key=lambda x: x["reranked_score"],reverse=True) if item["reranked_score"]>0.3][:top_k_texts]
+        reranked_imgs = [item for item in sorted(images,key=lambda x: x["reranked_score"],reverse=True) if item["reranked_score"]>0.3][:top_k_images]
         # print(reranked_imgs)
         # print(reranked_texts)
         return {

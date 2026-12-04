@@ -10,13 +10,18 @@ import os
 import sys
 from pathlib import Path
 
-HF_CACHE_DIR = str(Path(__file__).resolve().parent / "hugging-face")
+HF_CACHE_DIR = str(Path(__file__).resolve().parent.parent / "hugging-face")
 os.environ["HF_HOME"] = HF_CACHE_DIR
 os.environ["HF_HUB_CACHE"] = str(Path(HF_CACHE_DIR) / "hub")
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+os.environ.setdefault("ANONYMIZED_TELEMETRY", "False")
 
 os.environ.setdefault("TQDM_DISABLE", "0") 
 
 PARENT_DIR = Path(__file__).resolve().parent.parent
+if (PARENT_DIR / "ollama_models").exists():
+    os.environ.setdefault("OLLAMA_MODELS", str(PARENT_DIR / "ollama_models"))
 os.chdir(PARENT_DIR)  # existing modules use relative paths (vector_store/, .temp-images/)
 sys.path.insert(0, str(PARENT_DIR))
 
@@ -28,47 +33,37 @@ from cli_pkg.render import banner
 from cli_pkg.registry import load_registry
 from cli_pkg.dispatcher import handle
 from cli_pkg.history_persist import purge_empty_on_startup
+from cli_pkg.install_wizard import needs_first_time_setup, run_install_page
+from cli_pkg.logging_setup import configure_logging
 
 
-def _setup_logging() -> None:
-    """Configure logging to both file and console from config settings."""
+def _init_logging(console: Console) -> None:
+    """Load logging settings and route console logs through *console*."""
     try:
         from config import get_settings
         s = get_settings()
-        logging.basicConfig(
-            level=getattr(logging, str(s.log_level).upper(), logging.INFO),
-            format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-            handlers=[
-                logging.FileHandler(s.log_file_name, encoding="utf-8"),
-                logging.StreamHandler(sys.stdout),
-            ],
-        )
+        configure_logging(console, s.log_level, s.log_file_name)
     except Exception:
-        logging.basicConfig(
-            level=logging.INFO,
-            handlers=[
-                logging.FileHandler("logs.log", encoding="utf-8"),
-                logging.StreamHandler(sys.stdout),
-            ],
-        )
+        configure_logging(console, "INFO", "logs.log")
 
 
 def main() -> None:
     """Run the Vashist AI CLI in REPL mode or one-shot mode."""
-    _setup_logging()
+    theme = load_theme()
+    console = Console(theme=Theme(theme), file=sys.stdout, highlight=False)
+    _init_logging(console)
     try:
         purge_empty_on_startup()
     except Exception as e:
         logging.warning("Startup purge skipped: %s", type(e).__name__)
-
-    theme = load_theme()
-    console = Console(theme=Theme(theme), file=sys.stdout, highlight=False)
 
     if len(sys.argv) > 1:  # one-shot: python cli.py add "path" https://...
         rest = " ".join(f'"{a}"' for a in sys.argv[2:])
         handle(console, theme, f"/{sys.argv[1].lstrip('/')} {rest}")
         return
 
+    if needs_first_time_setup(PARENT_DIR):
+        run_install_page(console, PARENT_DIR)
     banner(console, len(load_registry()))
     while True:
         try:

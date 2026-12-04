@@ -195,7 +195,7 @@ class Retriever:
 
         return to_return
 
-    def retrieve(self, query, top_k=10, score_threshold=0.2, sources=None):
+    def retrieve(self, query, top_k=10, score_threshold=0.5, sources=None):
         if sources is not None and len(sources) == 0:
             return {"texts": [], "images": []}
         if sources is None:
