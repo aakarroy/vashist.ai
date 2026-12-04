@@ -587,8 +587,10 @@ vashist-ai
 | `/new` (`/close`) | Start a fresh conversation with no sources attached (`/close` is an alias of `/new`) |
 | `/rename <id> <title>` | Rename a conversation |
 | `/delete-chat <id>` | Delete a conversation |
-| `/theme [key style \| reset]` | View or customize Rich terminal styles |
+| `/theme [key style \| reset]` | View or customize Rich terminal styles (including `math` for rendered LaTeX-to-Unicode equations) |
 | `/clear`, `/help`, `/quit` | Clear screen, show commands, or exit |
+
+LaTeX equations (`$...$`, `$$...$$`, `\(...\)`, `\[...\]`) in streamed, final, cached, and resumed answers are converted to Unicode math at display time and styled using the `math` theme key.
 
 **Or using the manual method:**
 

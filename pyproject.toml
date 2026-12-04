@@ -45,6 +45,7 @@ dependencies = [
     "requests",
     "beautifulsoup4",
     "nltk",
+    "unicodeit",
 ]
 
 [project.urls]

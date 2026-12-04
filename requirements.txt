@@ -33,3 +33,4 @@ rich
 pytest
 sentence-transformers
 rank_bm25
+unicodeit
