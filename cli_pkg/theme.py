@@ -11,7 +11,7 @@ from rich.theme import Theme
 THEME_FILE = Path(__file__).resolve().parent.parent / "theme.json"
 
 DEFAULT_THEME: dict[str, str] = {
-    "banner": "bold #7C3AED",
+    "banner": "bold red",
     "accent": "bold #22D3EE",
     "prompt": "bold #22D3EE",
     "success": "bold #22C55E",
@@ -25,6 +25,7 @@ DEFAULT_THEME: dict[str, str] = {
     "answer_border": "#7C3AED",
     "persona": "italic #F472B6",
     "refs": "#34D399",
+    "math": "italic #67E8F9",
     "muted": "dim",
 }
 

@@ -75,12 +75,19 @@ def _build_references(
     text_refs: list[tuple[str, int | None]] | None,
     image_refs: list[str] | None,
 ) -> list[dict]:
-    """Convert structured text/image refs into DB row dicts."""
+    """Convert structured text/image refs into deduplicated DB row dicts."""
     refs: list[dict] = []
+    seen: set[tuple[str, str, int | None]] = set()
     for path, page in text_refs or []:
-        refs.append({"kind": "text", "location": path, "page": page})
+        key = ("text", path, page)
+        if key not in seen:
+            seen.add(key)
+            refs.append({"kind": "text", "location": path, "page": page})
     for uri in image_refs or []:
-        refs.append({"kind": "image", "location": uri, "page": None})
+        key = ("image", uri, None)
+        if key not in seen:
+            seen.add(key)
+            refs.append({"kind": "image", "location": uri, "page": None})
     return refs
 
 

@@ -5,6 +5,8 @@ from rich.panel import Panel
 from rich.text import Text
 
 from cli_pkg.commands_history import cmd_new
+from cli_pkg.math_render import render_math
+from cli_pkg.render import rich_math_text
 from cli_pkg.history import (
     _connect,
     find_conversation_by_prefix,
@@ -55,7 +57,8 @@ def _render_conversation(console, conv_id: str, messages: list, references: list
         if msg["persona"]:
             console.print(Text(msg["persona"], style="persona"))
         subtitle = "[muted]cached[/]" if msg["from_cache"] else None
-        console.print(Panel(Text(msg["content"], style="answer"), border_style="answer_border", style="answer", subtitle=subtitle, padding=(1, 2)))
+        rendered_body = rich_math_text(render_math(msg["content"]), style="answer")
+        console.print(Panel(rendered_body, border_style="answer_border", style="answer", subtitle=subtitle, padding=(1, 2)))
         msg_refs = refs_by_msg.get(msg["id"], [])
         text_refs = [r for r in msg_refs if r["kind"] == "text"]
         image_refs = [r for r in msg_refs if r["kind"] == "image"]

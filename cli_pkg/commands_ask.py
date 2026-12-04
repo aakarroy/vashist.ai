@@ -10,6 +10,7 @@ from cli_pkg.history_persist import persist_exchange
 from cli_pkg.registry import load_registry, save_registry
 from cli_pkg.render import render_answer
 from cli_pkg.scope import get_active_scope
+from cli_pkg.stream_render import stream_answer
 
 
 def _ensure_backfill() -> None:
@@ -21,24 +22,19 @@ def _ensure_backfill() -> None:
 
 
 def _run_stream(console, query: str, sources: list[str]) -> None:
-    """Execute scoped streaming generation, render answer, and persist on done."""
+    """Execute live streaming generation, render final answer, and persist on done."""
     start_time = time.perf_counter()
     try:
-        with console.status("[accent]Thinking...[/]"):
-            for event_type, content in ENGINE.stream_answer(query, sources=sources):
-                if event_type == "persona":
-                    console.print(f"[persona]Acting as {content}[/]")
-                elif event_type == "done":
-                    latency_ms = int((time.perf_counter() - start_time) * 1000)
-                    render_answer(console, content.answer, query=query)
-                    persist_exchange(
-                        console, query, content.answer,
-                        from_cache=False, latency_ms=latency_ms, db_path=str(DB_PATH),
-                        persona=content.persona, answer=content.answer,
-                        text_refs=content.text_refs, image_refs=content.image_refs,
-                        warnings=content.warnings, model="qwen2.5:3b",
-                    )
-                    return
+        result = stream_answer(console, ENGINE.stream_answer(query, sources=sources), query=query)
+        if result is not None:
+            latency_ms = int((time.perf_counter() - start_time) * 1000)
+            persist_exchange(
+                console, query, result.answer,
+                from_cache=False, latency_ms=latency_ms, db_path=str(DB_PATH),
+                persona=result.persona, answer=result.answer,
+                text_refs=result.text_refs, image_refs=result.image_refs,
+                warnings=result.warnings, model="qwen2.5:3b",
+            )
     except KeyboardInterrupt:
         console.print("[warn]Cancelled.[/]")
     except Exception as e:
