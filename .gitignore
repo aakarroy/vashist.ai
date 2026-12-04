@@ -29,3 +29,6 @@ sources.json
 theme.json
 cli_pkg/__pycache__
 tests/__pycache__
+
+site/
+ollama_models/

@@ -7,9 +7,12 @@
 [![Python](https://img.shields.io/badge/Python-3.12+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
 [![Ollama](https://img.shields.io/badge/Ollama-Local%20LLM-black?style=for-the-badge&logo=ollama&logoColor=white)](https://ollama.com)
 [![ChromaDB](https://img.shields.io/badge/ChromaDB-Vector%20DB-FF6B35?style=for-the-badge)](https://www.trychroma.com)
+[![Docs](https://img.shields.io/badge/Docs-Material%20for%20MkDocs-526CFE?style=for-the-badge&logo=materialformkdocs&logoColor=white)](https://aakarroy.github.io/vashist.ai/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 
 **Vashist AI** is a terminal-based, fully local Retrieval-Augmented Generation (RAG) study assistant. Index PDFs, PowerPoint decks, and web pages into a persistent multimodal vector store, then chat with a local LLM grounded strictly in your selected sources—with live token streaming, rendered Unicode math, conversation history, and built-in PII protection.
+
+**[Read the Full Documentation](https://aakarroy.github.io/vashist.ai/)** | **[Browse `docs/`](docs/index.md)**
 
 </div>
 
