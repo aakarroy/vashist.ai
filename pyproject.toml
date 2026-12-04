@@ -30,14 +30,16 @@ dependencies = [
     "unstructured",
     "python-pptx",
     "tiktoken",
-    "transformers==4.40.2",
+    "transformers>=5.0.0,<6.0.0",
+    "huggingface-hub>=1.3.0",
+    "sentence-transformers>=6.0.0",
     "torch",
     "torchvision",
     "pillow",
     "einops",
     "timm",
     "chromadb",
-    "open-clip-torch",
+    "rich",
     "tqdm",
     "ollama",
     "pydantic-settings",
@@ -62,5 +64,8 @@ build-backend = "hatchling.build"
 only-include = ["src"]
 sources = ["src"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"Modelfile" = "Modelfile"
+
 [tool.pytest.ini_options]
-asyncio_default_fixture_loop_scope = "function" 
+asyncio_default_fixture_loop_scope = "function"
