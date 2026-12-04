@@ -52,6 +52,22 @@ class TestSplitOutput(unittest.TestCase):
         self.assertIn("ref1", refs)
         self.assertIn("img1", visuals)
 
+    def test_banner_prints_ascii_art_and_subtitle(self):
+        from io import StringIO
+        from rich.console import Console
+        from rich.theme import Theme
+        from cli_pkg.render import banner
+        from cli_pkg.theme import DEFAULT_THEME
+
+        buf = StringIO()
+        console = Console(file=buf, theme=Theme(DEFAULT_THEME), width=100, force_terminal=False)
+        banner(console, 8)
+        out = buf.getvalue()
+        self.assertIn("██╗   ██╗", out)
+        self.assertIn("Local RAG study companion", out)
+        self.assertIn("8 sources indexed", out)
+        self.assertIn("/help", out)
+
 
 if __name__ == "__main__":
     unittest.main()
