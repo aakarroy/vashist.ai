@@ -33,5 +33,31 @@ if (Test-Path (Join-Path $InstallDir ".git")) {
 }
 
 Set-Location $InstallDir
-python -m pip install --quiet rich pydantic-settings python-dotenv
-python (Join-Path $InstallDir "src\cli.py")
+$VenvDir = Join-Path $InstallDir ".venv"
+$VenvScripts = Join-Path $VenvDir "Scripts"
+$VenvPython = Join-Path $VenvScripts "python.exe"
+
+if (-not (Test-Path $VenvPython)) {
+    Write-Host "Creating virtual environment in $VenvDir..."
+    python -m venv $VenvDir
+}
+
+Write-Host "Installing Python dependencies into $VenvDir..."
+& $VenvPython -m pip install --upgrade pip
+& $VenvPython -m pip install -r (Join-Path $InstallDir "requirements.txt")
+& $VenvPython -m pip install -e $InstallDir
+
+$UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
+if ([string]::IsNullOrEmpty($UserPath)) { $UserPath = "" }
+$PathEntries = $UserPath -split ";" | Where-Object { $_ -ne "" }
+if ($PathEntries -notcontains $VenvScripts) {
+    $NewUserPath = ($PathEntries + $VenvScripts) -join ";"
+    [Environment]::SetEnvironmentVariable("Path", $NewUserPath, "User")
+    Write-Host "Added $VenvScripts to your User PATH so 'vashist-ai' works from any PowerShell window."
+}
+if (($env:PATH -split ";") -notcontains $VenvScripts) {
+    $env:PATH = "$VenvScripts;$env:PATH"
+}
+
+Write-Host "Launching Vashist AI setup..."
+& (Join-Path $VenvScripts "vashist-ai.exe")

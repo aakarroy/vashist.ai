@@ -53,8 +53,8 @@ def _prompt_with_default(console, label: str, default: str) -> str:
 
 def _collect_choices(console, project_root: Path) -> tuple[Path, dict[str, str]]:
     """Ask the user for venv folder and the 5 model names."""
-    default_venv = str(project_root / ".venv")
-    venv_raw = _prompt_with_default(console, "Virtual env folder", default_venv)
+    active_venv = Path(sys.prefix).resolve() if sys.prefix != sys.base_prefix else (project_root / ".venv")
+    venv_raw = _prompt_with_default(console, "Virtual env folder", str(active_venv))
     venv_dir = Path(venv_raw).expanduser().resolve()
     models: dict[str, str] = {}
     for env_key, label, default in DEFAULT_MODELS:
@@ -79,6 +79,8 @@ def run_install_page(console, project_root: Path) -> bool:
 
     setup_script = project_root / "src" / "setup.py"
     cmd = [sys.executable, str(setup_script), "--venv-dir", str(venv_dir), "--yes"]
+    if sys.prefix != sys.base_prefix and venv_dir == Path(sys.prefix).resolve():
+        cmd.append("--skip-pip")
     try:
         subprocess.run(cmd, cwd=project_root, check=True)
         console.print("[success]Installation complete. Launching Vashist AI...[/]")

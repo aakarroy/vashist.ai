@@ -23,5 +23,22 @@ elif [ ! -d "${INSTALL_DIR}" ]; then
 fi
 
 cd "${INSTALL_DIR}"
-python3 -m pip install --quiet rich pydantic-settings python-dotenv
-python3 "${INSTALL_DIR}/src/cli.py"
+VENV_DIR="${INSTALL_DIR}/.venv"
+VENV_PY="${VENV_DIR}/bin/python"
+
+if [ ! -x "${VENV_PY}" ]; then
+    echo "Creating virtual environment in ${VENV_DIR}..."
+    python3 -m venv "${VENV_DIR}"
+fi
+
+echo "Installing Python dependencies into ${VENV_DIR}..."
+"${VENV_PY}" -m pip install --upgrade pip
+"${VENV_PY}" -m pip install -r "${INSTALL_DIR}/requirements.txt"
+"${VENV_PY}" -m pip install -e "${INSTALL_DIR}"
+
+mkdir -p "${HOME}/.local/bin"
+ln -sf "${VENV_DIR}/bin/vashist-ai" "${HOME}/.local/bin/vashist-ai"
+export PATH="${HOME}/.local/bin:${VENV_DIR}/bin:${PATH}"
+
+echo "Launching Vashist AI setup..."
+"${VENV_DIR}/bin/vashist-ai"

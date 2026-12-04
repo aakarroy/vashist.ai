@@ -49,6 +49,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Setup Vashist AI offline dependencies and models.")
     parser.add_argument("--venv-dir", default="", help="Target virtual environment path.")
     parser.add_argument("--yes", "-y", action="store_true", help="Run all setup steps without prompting.")
+    parser.add_argument("--skip-pip", action="store_true", help="Skip venv creation and pip install (models only).")
     args = parser.parse_args()
 
     get_settings.cache_clear()
@@ -57,27 +58,29 @@ def main() -> None:
     default_venv = Path("D:/vashist.ai/.venv") if os.name == "nt" and Path("D:/").exists() else PROJECT_ROOT / ".venv"
     venv_dir = Path(args.venv_dir).expanduser().resolve() if args.venv_dir else default_venv
 
-    if not venv_dir.exists():
-        run_command(
-            [sys.executable, "-m", "venv", str(venv_dir)],
-            description="Setting up a Virtual Environment",
-            auto_yes=args.yes,
-        )
-    else:
-        print("Virtual Environment already exists.")
+    if not args.skip_pip:
+        if not venv_dir.exists():
+            run_command(
+                [sys.executable, "-m", "venv", str(venv_dir)],
+                description="Setting up a Virtual Environment",
+                auto_yes=args.yes,
+            )
+        else:
+            print("Virtual Environment already exists.")
 
     venv_python = get_venv_python(venv_dir)
 
-    run_command(
-        [str(venv_python), "-m", "pip", "install", "-r", "requirements.txt"],
-        description="Installing python requirements to venv",
-        auto_yes=args.yes,
-    )
-    run_command(
-        [str(venv_python), "-m", "pip", "install", "-e", "."],
-        description="Installing vashist-ai CLI in editable mode",
-        auto_yes=args.yes,
-    )
+    if not args.skip_pip:
+        run_command(
+            [str(venv_python), "-m", "pip", "install", "-r", "requirements.txt"],
+            description="Installing python requirements to venv",
+            auto_yes=args.yes,
+        )
+        run_command(
+            [str(venv_python), "-m", "pip", "install", "-e", "."],
+            description="Installing vashist-ai CLI in editable mode",
+            auto_yes=args.yes,
+        )
 
     HF_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     online_env = os.environ.copy()
