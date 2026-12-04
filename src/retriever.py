@@ -19,12 +19,10 @@ class DenseRetriever:
             return {"texts": [], "images": []}
         # print(f"Query: {query}\n Top_k: {top_k}\n Score Threshold: {score_threshold}")
         logger.warning(f"Query length: {len(query)} chars, Top_k: {top_k}, Score Threshold: {score_threshold}")
-        time.sleep(1)
         query_embedding = self.embedding.generate_query_embeddings([query])
         # print(f"Retrieving docs...")
         logger.info("Retrieving docs...")
 
-        time.sleep(1)
         query_kwargs = {
             "n_results": top_k,
             "include": ["uris", "documents", "distances", "metadatas"],

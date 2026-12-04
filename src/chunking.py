@@ -40,7 +40,6 @@ def chunking(all_doc):
     chunks = text_splitter.split_documents(prose_docs) + table_docs
     # print(f"Converted {len(all_doc)} docs to {len(chunks)} chunks")
     logger.info(f"Converted {len(all_doc)} docs to {len(chunks)} chunks")
-    time.sleep(1)
     return chunks
 
 chunking([])

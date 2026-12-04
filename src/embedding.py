@@ -13,7 +13,6 @@ class Embeddings():
     def generate_query_embeddings(self,query):
         # print("Generating Query Embeddings...")
         logger.info("Generating Query Embeddings...")
-        time.sleep(1)
         try:
             response = ollama.embed(model=self.model_name, input=query)
         except Exception as e:
@@ -23,7 +22,6 @@ class Embeddings():
     def generate_text_embedding(self,chunks,batch_size=16):
         # print("Generating Text Embeddings...")
         logger.info("Generating Text Embeddings...")
-        time.sleep(1)
         texts = [chunk.page_content for chunk in chunks]
         text_embedding = []
         for i in tqdm.tqdm(range(0,len(chunks),batch_size),desc="Encoding Text Chunks"):

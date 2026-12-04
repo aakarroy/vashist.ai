@@ -7,7 +7,6 @@ PyMuPdf
 unstructured
 python-pptx
 tiktoken
-transformers
 torch
 torchvision
 pillow
@@ -19,7 +18,7 @@ langchain-ollama
 tdqm
 ollama
 google-genai
-git+https://github.com/huggingface/transformers
+transformers>=4.48.0
 openpyxl
 docx2txt
 beautifulsoup4
@@ -31,6 +30,6 @@ nltk
 logging
 rich
 pytest
-sentence-transformers
+sentence_transformers
 rank_bm25
 unicodeit

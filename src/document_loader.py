@@ -160,7 +160,6 @@ class Loaders:
         self.sources = sources
         self.save_dir = save_dir
         logger.info("Reading sources and separating them....")
-        time.sleep(1)
 
         self.pdfs: List[str] = []
         self.ppts: List[str] = []
@@ -182,15 +181,12 @@ class Loaders:
 
         if self.pdfs:
             logger.info("Gathering PDFs..")
-            time.sleep(1)
             self.pdf_loader()
         if self.ppts:
             logger.info("Gathering PPTs..")
-            time.sleep(1)
             self.ppt_loader()
         if self.urls:
             logger.info("Gathering URLs..")
-            time.sleep(1)
             self.url_loader()
 
         self.convert_all_svgs_to_png(self.save_dir)
