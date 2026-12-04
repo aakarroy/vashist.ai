@@ -10,7 +10,6 @@ import urllib.request
 from pathlib import Path
 
 from rich.console import Console
-from rich.progress import BarColumn, Progress, SpinnerColumn, TaskProgressColumn, TextColumn, TimeElapsedColumn
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = Path(__file__).resolve().parent
@@ -165,10 +164,9 @@ def run_with_retry(
     description: str,
     env: dict[str, str] | None = None,
     auto_yes: bool = False,
-    ui: tuple[Progress | None, object] = (None, input),
+    prompt_fn=input,
 ) -> bool:
     """Execute *commands* with retry/skip/abort handling. Return False if skipped."""
-    progress, prompt_fn = ui
     if not auto_yes:
         ans = prompt_fn(f"Run step '{description}'? (Y/n): ").strip().lower()
         if ans.startswith("n"):
@@ -179,13 +177,9 @@ def run_with_retry(
             subprocess.run(commands, cwd=PROJECT_ROOT, check=True, env=env)
             return True
         except (FileNotFoundError, subprocess.CalledProcessError, OSError) as exc:
-            if progress is not None:
-                progress.stop()
             action = _prompt_recovery(f"{description} failed: {exc}", prompt_fn=prompt_fn, allow_change=True)
             if action == "A":
                 raise SystemExit(1)
-            if progress is not None:
-                progress.start()
             if action == "C":
                 return False
 
@@ -206,20 +200,17 @@ def _update_env_keys(updates: dict[str, str]) -> None:
 def verify_models(
     settings,
     ollama_env: dict[str, str],
-    progress_pair: tuple[Progress | None, object] = (None, None),
     prompt_fn=input,
     non_interactive: bool = False,
 ) -> tuple[dict[str, str], dict[str, str]]:
     """Verify all 5 models exist in Ollama or Hugging Face, looping on invalid input."""
-    progress, task_id = progress_pair
     chosen: dict[str, str] = {}
     sources: dict[str, str] = {}
     changed_env: dict[str, str] = {}
 
     for attr, env_key, label, default in MODEL_SLOTS:
         candidate = getattr(settings, attr, default) or default
-        if progress is not None and task_id is not None:
-            progress.update(task_id, description=f"Validating {label}: {candidate}")
+        console.print(f"[cyan]Validating {label}:[/] {candidate}")
         while True:
             src = resolve_model_source(candidate, env=ollama_env)
             if src is not None:
@@ -228,15 +219,9 @@ def verify_models(
                 break
             if non_interactive:
                 raise RuntimeError(f"Model '{candidate}' not found in Ollama or Hugging Face.")
-            if progress is not None:
-                progress.stop()
             console.print(f"[red]Model '{candidate}' was not found in Ollama or Hugging Face.[/]")
             candidate = prompt_fn(f"Re-enter valid {label} [{default}]: ").strip() or default
             changed_env[env_key] = candidate
-            if progress is not None:
-                progress.start()
-        if progress is not None and task_id is not None:
-            progress.advance(task_id)
 
     if changed_env:
         _update_env_keys(changed_env)
@@ -249,11 +234,11 @@ def _install_hf_model(
     model_name: str,
     venv_python: Path,
     envs: tuple[dict[str, str], dict[str, str]],
-    opts: tuple[bool, Progress | None, object] = (False, None, input),
+    opts: tuple[bool, object] = (False, input),
 ) -> None:
     """Install a Hugging Face-hosted model into Ollama (hf.co/) or hugging-face/."""
     hf_env, ollama_env = envs
-    auto_yes, progress, prompt_fn = opts
+    auto_yes, prompt_fn = opts
     if attr in OLLAMA_ROLE_ATTRS:
         try:
             subprocess.run(["ollama", "pull", f"hf.co/{model_name}"], cwd=PROJECT_ROOT, check=True, env=ollama_env)
@@ -276,7 +261,7 @@ def _install_hf_model(
         description=f"Downloading {model_name} to hugging-face/",
         env=hf_env,
         auto_yes=auto_yes,
-        ui=(progress, prompt_fn),
+        prompt_fn=prompt_fn,
     )
 
 
@@ -285,28 +270,25 @@ def install_verified_models(
     sources: dict[str, str],
     venv_python: Path,
     envs: tuple[dict[str, str], dict[str, str]],
-    opts: tuple[bool, Progress | None, object, object] = (False, None, None, input),
+    opts: tuple[bool, object] = (False, input),
 ) -> None:
     """Install all 5 verified models using Ollama-first then Hugging Face routing."""
     hf_env, ollama_env = envs
-    auto_yes, progress, task_id, prompt_fn = opts
+    auto_yes, prompt_fn = opts
     for attr, _env_key, label, _default in MODEL_SLOTS:
         model_name = chosen[attr]
         src = sources[attr]
-        if progress is not None and task_id is not None:
-            progress.update(task_id, description=f"Installing {label} ({src}): {model_name}")
+        console.print(f"[cyan]Installing {label} ({src}):[/] {model_name}")
         if src == "ollama":
             run_with_retry(
                 ["ollama", "pull", model_name],
                 description=f"Pulling Ollama model {model_name}",
                 env=ollama_env,
                 auto_yes=auto_yes,
-                ui=(progress, prompt_fn),
+                prompt_fn=prompt_fn,
             )
         else:
-            _install_hf_model(attr, model_name, venv_python, (hf_env, ollama_env), (auto_yes, progress, prompt_fn))
-        if progress is not None and task_id is not None:
-            progress.advance(task_id)
+            _install_hf_model(attr, model_name, venv_python, (hf_env, ollama_env), (auto_yes, prompt_fn))
 
 
 def render_default_modelfile(llm_model: str) -> str:
@@ -368,63 +350,25 @@ def main() -> None:
     venv_dir = Path(args.venv_dir).expanduser().resolve() if args.venv_dir else default_venv
     venv_python = get_venv_python(venv_dir)
 
-    with Progress(
-        SpinnerColumn(),
-        TextColumn("[progress.description]{task.description}"),
-        BarColumn(),
-        TaskProgressColumn(),
-        TimeElapsedColumn(),
-        console=console,
-    ) as progress:
-        env_total = 1 if args.skip_pip else 3
-        t_env = progress.add_task("Preparing Python environment...", total=env_total)
-        if not args.skip_pip:
-            if not venv_dir.exists():
-                run_with_retry([sys.executable, "-m", "venv", str(venv_dir)], "Create virtual environment", auto_yes=args.yes, ui=(progress, input))
-            progress.advance(t_env)
-            run_with_retry([str(venv_python), "-m", "pip", "install", "-r", "requirements.txt"], "Install requirements.txt", auto_yes=args.yes, ui=(progress, input))
-            progress.advance(t_env)
-            run_with_retry([str(venv_python), "-m", "pip", "install", "-e", "."], "Install vashist-ai editable package", auto_yes=args.yes, ui=(progress, input))
-            progress.advance(t_env)
-        else:
-            progress.update(t_env, description="Environment ready (using active venv)", completed=1)
+    if not args.skip_pip:
+        if not venv_dir.exists():
+            run_with_retry([sys.executable, "-m", "venv", str(venv_dir)], "Create virtual environment", auto_yes=args.yes)
+        run_with_retry([str(venv_python), "-m", "pip", "install", "-r", "requirements.txt"], "Install requirements.txt", auto_yes=args.yes)
+        run_with_retry([str(venv_python), "-m", "pip", "install", "-e", "."], "Install vashist-ai editable package", auto_yes=args.yes)
 
-        t_val = progress.add_task("Validating models in Ollama / Hugging Face...", total=len(MODEL_SLOTS))
-        chosen, sources = verify_models(
-            settings,
-            ollama_env=ollama_env,
-            progress_pair=(progress, t_val),
-            non_interactive=args.non_interactive,
-        )
+    chosen, sources = verify_models(settings, ollama_env=ollama_env, non_interactive=args.non_interactive)
+    install_verified_models(chosen, sources, venv_python=venv_python, envs=(hf_env, ollama_env), opts=(args.yes, input))
 
-        t_inst = progress.add_task("Installing verified models locally...", total=len(MODEL_SLOTS))
-        install_verified_models(
-            chosen,
-            sources,
-            venv_python=venv_python,
-            envs=(hf_env, ollama_env),
-            opts=(args.yes, progress, t_inst, input),
-        )
-
-        t_mf = progress.add_task("Configuring custom Modelfile...", total=1)
-        if args.non_interactive:
-            mf_content = render_default_modelfile(chosen["llm_model_name"])
-        else:
-            progress.stop()
-            mf_content = prompt_modelfile_content(chosen["llm_model_name"])
-            progress.start()
-
-        modelfile_path = PROJECT_ROOT / "Modelfile"
-        modelfile_path.write_text(mf_content, encoding="utf-8")
-        progress.update(t_mf, description="Compiling vashistAI Ollama model...")
-        run_with_retry(
-            ["ollama", "create", "vashistAI", "-f", str(modelfile_path)],
-            description="Compile custom vashistAI Ollama model",
-            env=ollama_env,
-            auto_yes=args.yes,
-            ui=(progress, input),
-        )
-        progress.advance(t_mf)
+    mf_content = render_default_modelfile(chosen["llm_model_name"]) if args.non_interactive else prompt_modelfile_content(chosen["llm_model_name"])
+    modelfile_path = PROJECT_ROOT / "Modelfile"
+    modelfile_path.write_text(mf_content, encoding="utf-8")
+    console.print("[cyan]Compiling custom vashistAI Ollama model...[/]")
+    run_with_retry(
+        ["ollama", "create", "vashistAI", "-f", str(modelfile_path)],
+        description="Compile custom vashistAI Ollama model",
+        env=ollama_env,
+        auto_yes=args.yes,
+    )
 
     console.print("[green]Vashist AI setup complete! Models cached locally for offline use.[/]")
 

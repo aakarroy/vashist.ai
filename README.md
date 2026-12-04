@@ -31,30 +31,31 @@ Vashist AI combines a **multimodal ingestion pipeline** with a **scoped, hybrid 
 ## Architecture
 
 ```mermaid
-flowchart TD
-    subgraph Ingestion ["1. Multimodal Ingestion (Per Source)"]
-        S["Sources: PDFs | PPTX | Web URLs"] --> L["Document & Image Extraction"]
+graph TD
+    subgraph Ingestion
+        S["Sources: PDFs, PPTX, Web URLs"] --> L["Document & Image Extraction"]
         L --> T["Tokenizer-Aware Text Chunking"]
         L --> I["Local VLM Image Captioning"]
-        T --> E["Local Embeddings (Ollama)"]
+        T --> E["Local Embeddings via Ollama"]
         I --> E
-        E --> DB[("Persistent ChromaDB\n(Cosine Vector Store)")]
+        E --> DB["Persistent ChromaDB Vector Store"]
     end
 
-    subgraph Query ["2. Scoped Query & Streaming Q&A"]
+    subgraph Query
         Q["User Question"] --> PII["PII Detection & Masking"]
-        PII --> CACHE{"Scope-Aware\nCache Hit?"}
-        CACHE -- Yes --> DISP["Rendered Markdown +\nUnicode Math + Refs"]
-        CACHE -- No --> MQ["Multi-Query Expansion"]
-        MQ --> RET["Scoped Hybrid Retrieval\n(Dense + BM25)"]
-        DB -.-> RET
-        RET --> RR["Local Cross-Encoder\nReranker"]
+        PII --> CACHE{"Scope-Aware Cache Hit?"}
+        CACHE -->|Yes| DISP["Rendered Markdown, Unicode Math & Refs"]
+        CACHE -->|No| MQ["Multi-Query Expansion"]
+        MQ --> RET["Scoped Hybrid Retrieval: Dense + BM25"]
+        RET --> RR["Local Cross-Encoder Reranker"]
         RR --> PER["Expert Persona Selection"]
-        PER --> LLM["Streaming LLM Generation\n(Ollama)"]
-        LLM --> VAL["Output Validation &\nPII Check"]
+        PER --> LLM["Streaming LLM Generation via Ollama"]
+        LLM --> VAL["Output Validation & PII Check"]
         VAL --> DISP
-        DISP --> HIST[("Local SQLite +\nFTS5 History")]
+        DISP --> HIST["Local SQLite + FTS5 History"]
     end
+
+    DB -.-> RET
 ```
 
 ---

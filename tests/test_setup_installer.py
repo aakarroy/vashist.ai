@@ -102,7 +102,7 @@ class TestSetupInstaller(unittest.TestCase):
 
         with patch("setup.subprocess.run", side_effect=fake_run):
             setup_mod.install_verified_models(
-                chosen, sources, Path("python"), ({}, {}), (True, None, None, input)
+                chosen, sources, Path("python"), ({}, {}), (True, input)
             )
 
         joined = "\n".join(" ".join(c) for c in cmds)
@@ -137,12 +137,12 @@ class TestSetupInstaller(unittest.TestCase):
             return MagicMock(returncode=0)
 
         with patch("setup.subprocess.run", side_effect=fail_once):
-            self.assertTrue(setup_mod.run_with_retry(["cmd"], "step", auto_yes=True, ui=(None, lambda _p="": "R")))
+            self.assertTrue(setup_mod.run_with_retry(["cmd"], "step", auto_yes=True, prompt_fn=lambda _p="": "R"))
 
         with patch("setup.subprocess.run", side_effect=FileNotFoundError("missing")):
-            self.assertFalse(setup_mod.run_with_retry(["cmd"], "step", auto_yes=True, ui=(None, lambda _p="": "C")))
+            self.assertFalse(setup_mod.run_with_retry(["cmd"], "step", auto_yes=True, prompt_fn=lambda _p="": "C"))
             with self.assertRaises(SystemExit):
-                setup_mod.run_with_retry(["cmd"], "step", auto_yes=True, ui=(None, lambda _p="": "A"))
+                setup_mod.run_with_retry(["cmd"], "step", auto_yes=True, prompt_fn=lambda _p="": "A")
 
     def test_enable_online_hf_env_overrides_offline_flags(self):
         """enable_online_hf_env points cache to hugging-face/ and clears offline flags."""
