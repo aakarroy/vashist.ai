@@ -37,5 +37,4 @@ class CacheLayer:
             "response" : response,
             "timestamp" : time.time()
         }
-        # print(self._cache)
 cached = CacheLayer()

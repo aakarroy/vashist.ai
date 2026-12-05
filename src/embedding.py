@@ -11,7 +11,6 @@ class Embeddings():
         self.model_name = model_name
     
     def generate_query_embeddings(self,query):
-        # print("Generating Query Embeddings...")
         logger.info("Generating Query Embeddings...")
         try:
             response = ollama.embed(model=self.model_name, input=query)
@@ -20,7 +19,6 @@ class Embeddings():
         return response["embeddings"][0]
 
     def generate_text_embedding(self,chunks,batch_size=16):
-        # print("Generating Text Embeddings...")
         logger.info("Generating Text Embeddings...")
         texts = [chunk.page_content for chunk in chunks]
         text_embedding = []
@@ -34,7 +32,6 @@ class Embeddings():
         return text_embedding    
 
     def generate_caption_embedding(self,imgs,batch_size=16):
-        # print("Generating Visual Embeddings...")
         logger.info("Generating Visual Embeddings...")
         captions = [img["caption"] for img in imgs]
         caption_embedding = []

@@ -11,7 +11,6 @@ logger = logging.getLogger(__name__)
 
 class VectorStore:
     def __init__(self,collection_name="Multi_Media_Storage",persistent_dir=r"vector_store"):
-        # print(f"Initializing Vector Storage at {persistent_dir}")
         self.collection_name = collection_name
         self.persistent_dir = persistent_dir
         self.client = None
@@ -35,7 +34,6 @@ class VectorStore:
             logger.critical("Initialising of Store Failed.")
 
     def add_documents(self,docs,embeddings):
-        # print(f"Adding documents and their embedings in vector store")
         logger.info(f"Adding documents and their embedings in vector store")
         ids = []
         metadatas = []
@@ -61,7 +59,6 @@ class VectorStore:
             logger.critical("Adding Documents to Vectore Store Failed.")
             
     def add_visuals(self,imgs,embeddings):
-        # print(f"Adding images and their embedings in vector store")
         logger.info(f"Adding images and their embedings in vector store")
         ids = []
         metadatas = []

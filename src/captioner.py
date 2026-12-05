@@ -19,7 +19,6 @@ class CPUOnlyError(RuntimeError):
 
 class CaptionGenerator:
     def __init__(self, model_name=f"{settings.captioner_model_name}", allow_cpu=True):
-        # print(f"Generating Captions via {model_name}")
         self.model = model_name
 
     def generate_caption(self,imgs):

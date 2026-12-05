@@ -38,7 +38,6 @@ def chunking(all_doc):
     prose_docs = [d for d in all_doc if d.metadata.get("type") != "table"]
     table_docs = [d for d in all_doc if d.metadata.get("type") == "table"]
     chunks = text_splitter.split_documents(prose_docs) + table_docs
-    # print(f"Converted {len(all_doc)} docs to {len(chunks)} chunks")
     logger.info(f"Converted {len(all_doc)} docs to {len(chunks)} chunks")
     return chunks
 

@@ -17,10 +17,8 @@ class DenseRetriever:
     def retrieve(self,query,top_k,score_threshold,sources=None):
         if sources is not None and len(sources) == 0:
             return {"texts": [], "images": []}
-        # print(f"Query: {query}\n Top_k: {top_k}\n Score Threshold: {score_threshold}")
         logger.warning(f"Query length: {len(query)} chars, Top_k: {top_k}, Score Threshold: {score_threshold}")
         query_embedding = self.embedding.generate_query_embeddings([query])
-        # print(f"Retrieving docs...")
         logger.info("Retrieving docs...")
 
         query_kwargs = {
@@ -53,7 +51,6 @@ class DenseRetriever:
                             "uri" : uri,
                             "caption": doc
                         })
-                        # print(f"for: {id} -> {uri} images retrieved.")
                         logger.info(f"for: {id} -> {uri} images retrieved.")
                     elif doc:
                         retrived_docs["texts"].append({
@@ -62,7 +59,6 @@ class DenseRetriever:
                             "metadata" : metadata,
                             "content" : doc,
                         })
-            # print(f"{len(retrived_docs["images"])} images retrieved\n{len(retrived_docs["texts"])} docs retrieved.")
             logger.info(f"{len(retrived_docs["images"])} images retrieved\n{len(retrived_docs["texts"])} docs retrieved.")
             return retrived_docs
         else:
@@ -106,8 +102,6 @@ class BM25Retriever:
         all_docs = self.vector_store.collection.get(
             include = ["documents","metadatas","uris"]
         )
-        # print(all_docs)
-        print(all_docs.keys())
         ids = all_docs["ids"]
         texts = all_docs["documents"]
         metadatas = all_docs["metadatas"]
@@ -152,7 +146,6 @@ class BM25Retriever:
                                "uri" : uri,
                                "caption": doc.page_content
                   })
-                # logger.info(f"for: {id} -> {uri} images retrieved.")
             elif doc:
                   retrived_docs["texts"].append({
                       "id" : id,
