@@ -16,7 +16,16 @@
 
 </div>
 
----
+## Demo 
+
+<div align="center">
+  <table>
+    <tr>
+        <img src="assests/demo.gif" alt="Demo" width="100%">
+      </td>
+    </tr>
+  </table>
+</div>
 
 ## Technical Overview
 
@@ -29,7 +38,6 @@ Vashist AI combines a **multimodal ingestion pipeline** with a **scoped, hybrid 
 - **Privacy, Caching & Persistence:** User queries are scanned and masked for PII (emails, phone numbers, SSNs, credit cards, IP addresses) before inference and storage; responses are validated before display. Answers are cached in memory with scope-aware SHA-256 keys, and conversations are persisted locally in SQLite with FTS5 full-text search.
 - **Offline-First Execution:** After initial installation, all models (LLM, VLM, embeddings, tokenizer, and reranker) live locally inside the installation folder and run completely offline—no telemetry, no cloud inference, and no network access except optional web URL fetching.
 
----
 
 ## Architecture
 
@@ -61,7 +69,7 @@ graph TD
     DB -.-> RET
 ```
 
----
+
 
 ## Prerequisites
 
@@ -72,7 +80,7 @@ Ensure the following are installed and available in your `PATH`:
 3. **Ollama** — [ollama.com/download](https://ollama.com/download) (must be running during setup and chat)
 4. *(Optional)* **Jina Reader API Key** — Required only for web URL ingestion (set `JINA_API_KEY` in `.env`). Local PDF and PPTX workflows do not require it.
 
----
+
 
 ## Installation
 
@@ -120,7 +128,6 @@ source .venv/bin/activate
 vashist-ai
 ```
 
----
 
 ## CLI Commands
 
@@ -148,7 +155,6 @@ vashist-ai
 | `/theme [key style \| reset]` | View or customize terminal styles (including `banner`, `answer`, `refs`, `math`) |
 | `/clear`, `/help`, `/quit` | Clear the terminal, list commands, or exit |
 
----
 
 ## License
 
