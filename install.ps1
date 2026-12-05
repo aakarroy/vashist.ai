@@ -12,17 +12,22 @@ function Prompt-Recovery {
     while ($true) {
         $opts = if ($AllowChange) { "[R]etry / [C]hange folder / [A]bort" } else { "[R]etry / [A]bort" }
         $ans = (Read-Host "Choose an action ($opts)").Trim().ToUpperInvariant()
-        if ($ans -eq "R" -or $ans -eq "A") { return $ans }
-        if ($AllowChange -and $ans -eq "C") { return "C" }
+        if ($ans -eq "R" -or $ans -eq "A") { return [string]$ans }
+        if ($AllowChange -and $ans -eq "C") { return [string]"C" }
     }
 }
 
 function Prompt-InstallDir {
-    $inRepo = (Test-Path ".\pyproject.toml") -and ((git remote get-url origin 2>$null) -match "vashist\.ai")
+    $remoteUrl = $null
+    if (Test-Path ".\pyproject.toml") {
+        $remoteUrl = (git remote get-url origin 2>$null)
+        $global:LASTEXITCODE = 0
+    }
+    $inRepo = (Test-Path ".\pyproject.toml") -and ($remoteUrl -match "vashist\.ai")
     $defaultDir = if ($inRepo) { (Get-Location).Path } elseif (Test-Path "D:\") { "D:\vashist.ai" } else { Join-Path $HOME "vashist.ai" }
     $entered = Read-Host "Install folder [$defaultDir]"
-    if ([string]::IsNullOrWhiteSpace($entered)) { return $defaultDir }
-    return $entered.Trim()
+    if ([string]::IsNullOrWhiteSpace($entered)) { return [string]$defaultDir }
+    return [string]$entered.Trim()
 }
 
 function Ensure-RepoReady {
@@ -32,17 +37,18 @@ function Ensure-RepoReady {
             $gitDir = Join-Path $TargetDir ".git"
             if (Test-Path $gitDir) {
                 $remote = (git -C $TargetDir remote get-url origin 2>$null)
+                $global:LASTEXITCODE = 0
                 if ($remote -and ($remote -notmatch "vashist\.ai")) {
                     throw "Existing git repository at '$TargetDir' points to '$remote', not vashist.ai."
                 }
                 Write-Host "Updating existing repository in $TargetDir..."
-                git -C $TargetDir pull --ff-only
+                git -C $TargetDir pull --ff-only | Out-Host
                 if ($LASTEXITCODE -ne 0) { throw "git pull exited with code $LASTEXITCODE." }
             } elseif (Test-Path $TargetDir) {
                 $entries = @(Get-ChildItem -Force -Path $TargetDir)
                 if ($entries.Count -eq 0) {
                     Write-Host "Cloning Vashist AI into empty folder $TargetDir..."
-                    git clone $RepoUrl $TargetDir
+                    git clone $RepoUrl $TargetDir | Out-Host
                     if ($LASTEXITCODE -ne 0) { throw "git clone exited with code $LASTEXITCODE." }
                 } elseif (Test-Path (Join-Path $TargetDir "pyproject.toml")) {
                     Write-Host "Using existing Vashist AI directory $TargetDir..."
@@ -52,17 +58,17 @@ function Ensure-RepoReady {
             } else {
                 $parent = Split-Path -Parent $TargetDir
                 if ($parent -and -not (Test-Path $parent)) {
-                    New-Item -ItemType Directory -Path $parent -Force | Out-Null
+                    $null = New-Item -ItemType Directory -Path $parent -Force
                 }
                 Write-Host "Cloning Vashist AI into $TargetDir..."
-                git clone $RepoUrl $TargetDir
+                git clone $RepoUrl $TargetDir | Out-Host
                 if ($LASTEXITCODE -ne 0) { throw "git clone exited with code $LASTEXITCODE." }
             }
 
             if (-not (Test-Path $TargetDir)) {
                 throw "Target folder '$TargetDir' still does not exist after clone."
             }
-            return $TargetDir
+            return [string]$TargetDir
         } catch {
             $choice = Prompt-Recovery -Message $_.Exception.Message -AllowChange $true
             if ($choice -eq "A") { throw "Installation aborted by user." }
@@ -97,9 +103,9 @@ if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
 }
 
 if ([string]::IsNullOrWhiteSpace($InstallDir)) {
-    $InstallDir = Prompt-InstallDir
+    [string]$InstallDir = Prompt-InstallDir
 }
-$InstallDir = Ensure-RepoReady -TargetDir $InstallDir
+[string]$InstallDir = Ensure-RepoReady -TargetDir $InstallDir
 
 if (-not (Test-Path $InstallDir)) {
     throw "Cannot enter missing directory '$InstallDir'."
